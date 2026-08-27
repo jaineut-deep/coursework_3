@@ -2,7 +2,16 @@ import os
 import psycopg2
 from dotenv import load_dotenv
 from psycopg2 import sql
+from psycopg2.extras import execute_values
 from utils.api_vacancies import get_vacc_api
+
+load_dotenv()
+database_params = {
+        "user": os.getenv("USER_DB"),
+        "password": os.getenv("PASSWORD_DB"),
+        "host": os.getenv("HOST"),
+        "port": os.getenv("PORT")
+    }
 
 
 def get_reform_vacancies() -> list[dict]:
@@ -32,21 +41,11 @@ def create_tables() -> None:
     :return: None
     """
 
-    load_dotenv()
-
-    database_params = {
-        "user": os.getenv("USER_DB"),
-        "password": os.getenv("PASSWORD_DB"),
-        "host": os.getenv("HOST"),
-        "port": os.getenv("PORT")
-    }
-
     conn = psycopg2.connect(**database_params)
 
     try:
         conn.set_session(autocommit=True)
         cur = conn.cursor()
-        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (os.getenv("DB_NAME"),))
         cur.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(os.getenv("DB_NAME"))))
         cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(os.getenv("DB_NAME"))))
     finally:
@@ -60,15 +59,15 @@ def create_tables() -> None:
                 cur.execute("""CREATE TABLE employers
                 (
                     employer_id serial PRIMARY KEY,
-                    employer varchar(30) NOT NULL
+                    employer varchar(30) NOT NULL UNIQUE
                 );
                 """)
+                connection_two.commit()
                 cur.execute("""CREATE TABLE vacancies
                 (
                     vacancy_id serial PRIMARY KEY,
                     vacancy varchar(50) NOT NULL,
                     employer_id int,
-                    employer varchar(30) NOT NULL,
                     salary_from int NOT NULL,
                     salary_to int NOT NULL,
                     alternate_url varchar(100)
@@ -78,8 +77,58 @@ def create_tables() -> None:
                 FOREIGN KEY(employer_id) \
                 REFERENCES employers(employer_id);
                 """)
+                connection_two.commit()
     finally:
         connection_two.close()
+
+
+def fill_up_tables(vacancy_list: list[dict]) -> None:
+    """
+    Функция заполняет таблицы базы данных сведениями с hh.ru о работодателях и их вакансиях.
+    :return: None
+    """
+
+    organization_set = set([x.get("employer") for x in vacancy_list])
+    employers_unique_list = list(organization_set)
+    employers_unique_list.sort()
+
+    conn = psycopg2.connect(**database_params,  dbname=os.getenv("DB_NAME"))
+
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO employers (employer) VALUES %s
+                    """,
+                    [(value, ) for value in employers_unique_list]
+                )
+                conn.commit()
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO vacancies (vacancy, employer_id, salary_from, salary_to, alternate_url) \
+                    SELECT input.vacancy_name, \
+                        employers.employer_id, \
+                        input.salary_low, \
+                        input.salary_high, \
+                        input.alternate_link \
+                    FROM (VALUES %s) AS input(
+                        vacancy_name, \
+                        employer_name, \
+                        salary_low, \
+                        salary_high, \
+                        alternate_link \
+                    )
+                    JOIN employers ON employers.employer = input.employer_name
+                    """,
+                    vacancy_list,
+                    template="(%(name)s, %(employer)s, %(salary_from)s, %(salary_to)s, %(alternate_url)s)"
+                )
+                conn.commit()
+    finally:
+        conn.close()
 
 
 def get_select_dict(vacc: dict) -> dict:
