@@ -64,3 +64,50 @@ class DBManager(BaseDBManager):
 
         finally:
             conn.close()
+
+    def get_all_vacancies(self) -> DataFrame | None:
+        """
+        Метод выводит данные по вакансиям всех работадателей в базе данных.
+        :return: DataFrame | None
+        """
+
+        conn = self.get_connection_database()
+
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                    SELECT employers.employer, vacancies.vacancy, vacancies.salary_from, vacancies.salary_to, \
+                    vacancies.alternate_url \
+                    FROM employers JOIN vacancies ON employers.employer_id = vacancies.employer_id;
+                    """)
+                    all_vacancies = cur.fetchall()
+                    pd.set_option({"display.max_columns": None, "display.width": None})
+                    all_vacancies_dataframe = pd.DataFrame(
+                        data=all_vacancies, columns=[title[0] for title in cur.description]
+                    )
+                    return all_vacancies_dataframe
+
+        finally:
+            conn.close()
+
+    def get_avg_salary(self) -> str | None:
+        """
+        Метод выводит среднюю зарплату по всем вакансиям работодателей из базы данных.
+        :return:
+        """
+
+        conn = self.get_connection_database()
+
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                    SELECT ROUND(AVG((salary_from + salary_to) / 2.0), 2) \
+                    FROM vacancies;
+                    """)
+                    avg_salary = cur.fetchall()
+                    return f"Cредняя зарплата по вакансиям из базы данных равна {avg_salary[0][0]} руб."
+
+        finally:
+            conn.close()
