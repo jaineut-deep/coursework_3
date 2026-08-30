@@ -1,5 +1,6 @@
 import pandas as pd
 import psycopg2
+from decimal import Decimal
 from pandas import DataFrame
 from src.primary_manager import BaseDBManager
 
@@ -50,10 +51,9 @@ class DBManager(BaseDBManager):
             with conn:
                 with conn.cursor() as cur:
                     cur.execute("""
-                    SELECT employers.employer, \
-                    count(vacancies.vacancy) AS count_of_vacancies \
-                    FROM employers JOIN vacancies \
-                    ON employers.employer_id = vacancies.employer_id \
+                    SELECT employers.employer, count(vacancies.vacancy) AS count_of_vacancies
+                    FROM employers JOIN vacancies
+                    ON employers.employer_id = vacancies.employer_id
                     GROUP BY employer;
                     """)
                     count_vacancies = cur.fetchall()
@@ -77,8 +77,8 @@ class DBManager(BaseDBManager):
             with conn:
                 with conn.cursor() as cur:
                     cur.execute("""
-                    SELECT employers.employer, vacancies.vacancy, vacancies.salary_from, vacancies.salary_to, \
-                    vacancies.alternate_url \
+                    SELECT employers.employer, vacancies.vacancy, vacancies.salary_from, vacancies.salary_to,
+                    vacancies.alternate_url
                     FROM employers JOIN vacancies ON employers.employer_id = vacancies.employer_id;
                     """)
                     all_vacancies = cur.fetchall()
@@ -91,7 +91,7 @@ class DBManager(BaseDBManager):
         finally:
             conn.close()
 
-    def get_avg_salary(self) -> str | None:
+    def get_avg_salary(self) -> Decimal:
         """
         Метод выводит среднюю зарплату по всем вакансиям работодателей из базы данных.
         :return:
@@ -103,11 +103,39 @@ class DBManager(BaseDBManager):
             with conn:
                 with conn.cursor() as cur:
                     cur.execute("""
-                    SELECT ROUND(AVG((salary_from + salary_to) / 2.0), 2) \
+                    SELECT ROUND(AVG((salary_from + salary_to) / 2.0), 2)
                     FROM vacancies;
                     """)
                     avg_salary = cur.fetchall()
-                    return f"Cредняя зарплата по вакансиям из базы данных равна {avg_salary[0][0]} руб."
+                    return avg_salary[0][0]
+
+        finally:
+            conn.close()
+
+    def get_vacancies_with_higher_salary(self) -> DataFrame | None:
+        """
+        Метод выводит список всех вакансий, у которых зарплата выше средней по всем вакансиям.
+        :return: DataFrame | None
+        """
+
+        conn = self.get_connection_database()
+        salary_average = self.get_avg_salary()
+
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                    SELECT vacancies.vacancy, vacancies.salary_from, vacancies.salary_to, vacancies.alternate_url,
+                    employers.employer
+                    FROM employers JOIN vacancies ON employers.employer_id = vacancies.employer_id
+                    WHERE ((salary_from + salary_to) / 2.0) > %s;
+                    """, (salary_average,))
+                    higher_salary = cur.fetchall()
+
+                    pd.set_option({"display.width": None, "display.max_columns": None})
+                    columns_titles = [column[0] for column in cur.description]
+                    higher_salary_dataframe = pd.DataFrame(data=higher_salary, columns=columns_titles)
+                    return higher_salary_dataframe
 
         finally:
             conn.close()
