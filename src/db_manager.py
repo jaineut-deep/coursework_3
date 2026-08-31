@@ -125,8 +125,8 @@ class DBManager(BaseDBManager):
             with conn:
                 with conn.cursor() as cur:
                     cur.execute("""
-                    SELECT vacancies.vacancy, vacancies.salary_from, vacancies.salary_to, vacancies.alternate_url,
-                    employers.employer
+                    SELECT vacancies.vacancy, ROUND(((vacancies.salary_from + vacancies.salary_to) / 2.0), 2)
+                    AS salary_avg, vacancies.alternate_url, employers.employer
                     FROM employers JOIN vacancies ON employers.employer_id = vacancies.employer_id
                     WHERE ((salary_from + salary_to) / 2.0) > %s;
                     """, (salary_average,))
