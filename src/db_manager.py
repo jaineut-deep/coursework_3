@@ -139,3 +139,28 @@ class DBManager(BaseDBManager):
 
         finally:
             conn.close()
+
+    def get_vacancies_with_keyword(self, words_list: list[str]) -> DataFrame:
+        """
+        Метод выводит список только тех вакансий, в названии которых есть переданные в метод слова.
+        :param words_list: list[str]
+        :return: DataFrame
+        """
+
+        conn = self.get_connection_database()
+
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                    SELECT * FROM vacancies
+                    WHERE lower (vacancies.vacancy) LIKE ANY (%s);
+                    """, (words_list,))
+                    keyword_vacancies = cur.fetchall()
+                    pd.set_option({"display.width": None, "display.max_columns": None,})
+                    column_titles = [column[0] for column in cur.description]
+                    keyword_vacancies_dataframe = pd.DataFrame(data=keyword_vacancies, columns=column_titles)
+                    return keyword_vacancies_dataframe
+
+        finally:
+            conn.close()
