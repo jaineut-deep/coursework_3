@@ -1,18 +1,21 @@
 import os
+from typing import Any
+
 import psycopg2
 from dotenv import load_dotenv
 from psycopg2 import sql
 from psycopg2.extras import execute_values
+
 from utils.api_vacancies import get_vacc_api
 
 load_dotenv()
 database_name = {"dbname": os.getenv("DB_NAME")}
 database_params = {
-        "user": os.getenv("USER_DB"),
-        "password": os.getenv("PASSWORD_DB"),
-        "host": os.getenv("HOST"),
-        "port": os.getenv("PORT")
-    }
+    "user": os.getenv("USER_DB"),
+    "password": os.getenv("PASSWORD_DB"),
+    "host": os.getenv("HOST"),
+    "port": os.getenv("PORT"),
+}
 
 
 def get_reform_vacancies() -> list[dict]:
@@ -42,17 +45,32 @@ def create_tables() -> None:
     :return: None
     """
 
-    conn = psycopg2.connect(**database_params)
+    dbname = database_name["dbname"]
+    if dbname is None:
+        raise RuntimeError("Имя базы данных отсутствует...")
+
+    conn = psycopg2.connect(
+        user=database_params["user"],
+        password=database_params["password"],
+        host=database_params["host"],
+        port=database_params["port"],
+    )
 
     try:
         conn.set_session(autocommit=True)
         cur = conn.cursor()
-        cur.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(os.getenv("DB_NAME"))))
-        cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(os.getenv("DB_NAME"))))
+        cur.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(dbname)))
+        cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
     finally:
         conn.close()
 
-    connection_two = psycopg2.connect(**database_params, **database_name)
+    connection_two = psycopg2.connect(
+        user=database_params["user"],
+        password=database_params["password"],
+        host=database_params["host"],
+        port=database_params["port"],
+        dbname=database_name["dbname"],
+    )
 
     try:
         with connection_two:
@@ -93,7 +111,13 @@ def fill_up_tables(vacancy_list: list[dict]) -> None:
     employers_unique_list = list(organization_set)
     employers_unique_list.sort()
 
-    conn = psycopg2.connect(**database_params,  **database_name)
+    conn = psycopg2.connect(
+        user=database_params["user"],
+        password=database_params["password"],
+        host=database_params["host"],
+        port=database_params["port"],
+        dbname=database_name["dbname"],
+    )
 
     try:
         with conn:
@@ -103,7 +127,7 @@ def fill_up_tables(vacancy_list: list[dict]) -> None:
                     """
                     INSERT INTO employers (employer) VALUES %s
                     """,
-                    [(value, ) for value in employers_unique_list]
+                    [(value,) for value in employers_unique_list],
                 )
                 conn.commit()
                 execute_values(
@@ -125,23 +149,25 @@ def fill_up_tables(vacancy_list: list[dict]) -> None:
                     JOIN employers ON employers.employer = input.employer_name
                     """,
                     vacancy_list,
-                    template="(%(name)s, %(employer)s, %(salary_from)s, %(salary_to)s, %(alternate_url)s)"
+                    template="(%(name)s, %(employer)s, %(salary_from)s, %(salary_to)s, %(alternate_url)s)",
                 )
                 conn.commit()
     finally:
         conn.close()
 
 
-def get_select_dict(vacc: dict) -> dict:
+def get_select_dict(vacc: dict[Any, dict[Any, str]]) -> dict:
     """
     Функция принимает словарь с данными о вакансии, для выборки в другой словарь.
-    :param vacc: dict
+    :param vacc: dict[Any, dict[Any, str]]
     :return: dict
     """
 
     select_dict = {
-            "employer": vacc.get("employer").get("name"), "name": vacc.get("name"),
-            "salary_from": vacc.get("salary").get("from"), "salary_to": vacc.get("salary").get("to"),
-            "alternate_url": vacc.get("alternate_url")
-        }
+        "employer": vacc.get("employer", {}).get("name", ""),
+        "name": vacc.get("name"),
+        "salary_from": vacc.get("salary", {}).get("from", ""),
+        "salary_to": vacc.get("salary", {}).get("to", ""),
+        "alternate_url": vacc.get("alternate_url"),
+    }
     return select_dict
