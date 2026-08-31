@@ -1,19 +1,24 @@
-from pandas import DataFrame
 from src.db_manager import DBManager
-from utils.sparse_data import get_reform_vacancies, create_tables, fill_up_tables, database_name, database_params
+from utils.sparse_data import create_tables, database_name, database_params, fill_up_tables, get_reform_vacancies
 
 
-def main() -> str | DataFrame | None:
+def main() -> str | None:
     """
     Функция для взаимодействия с пользователем, использующая вспомогательные функции и кастомный класс для получения
     сведений по вакансиям из БД.
-    :return: str | DataFrame
+    :return: str | None
     """
 
     create_tables()
     vacancies_collection = get_reform_vacancies()
     fill_up_tables(vacancies_collection)
-    database_profile = DBManager(**database_params, **database_name)
+    database_profile = DBManager(
+        user=database_params.get("user", ""),  # type: ignore
+        password=database_params.get("password", ""),  # type: ignore
+        host=database_params.get("host", ""),  # type: ignore
+        port=database_params.get("port", ""),  # type: ignore
+        dbname=database_name.get("dbname", ""),  # type: ignore
+    )
 
     greeting = """
     Привет! Эта программа поможет найти интересные вакансии в базе данных. Пожалуйста,
@@ -56,6 +61,7 @@ def main() -> str | DataFrame | None:
         elif applicant_choice == "1":
             synoptic_vacancies = database_profile.get_companies_and_vacancies_count()
             print(synoptic_vacancies)
+    return None
 
 
 if __name__ == "__main__":
