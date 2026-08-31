@@ -6,6 +6,7 @@ from psycopg2.extras import execute_values
 from utils.api_vacancies import get_vacc_api
 
 load_dotenv()
+database_name = {"dbname": os.getenv("DB_NAME")}
 database_params = {
         "user": os.getenv("USER_DB"),
         "password": os.getenv("PASSWORD_DB"),
@@ -51,7 +52,7 @@ def create_tables() -> None:
     finally:
         conn.close()
 
-    connection_two = psycopg2.connect(**database_params, dbname=os.getenv("DB_NAME"))
+    connection_two = psycopg2.connect(**database_params, **database_name)
 
     try:
         with connection_two:
@@ -92,7 +93,7 @@ def fill_up_tables(vacancy_list: list[dict]) -> None:
     employers_unique_list = list(organization_set)
     employers_unique_list.sort()
 
-    conn = psycopg2.connect(**database_params,  dbname=os.getenv("DB_NAME"))
+    conn = psycopg2.connect(**database_params,  **database_name)
 
     try:
         with conn:
