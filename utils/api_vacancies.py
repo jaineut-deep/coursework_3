@@ -1,15 +1,17 @@
 import json
 import os
-import requests
+from typing import Any
 from unittest.mock import Mock, patch
+
+import requests
 
 vacancies_path = os.path.dirname(os.path.dirname(__file__)) + "/data/hh_vacancies.json"
 
 
-def get_vacc_api() -> dict:
+def get_vacc_api() -> Any:
     """
     Функция возвращает данные о вакансиях по API-Mock() с hh.ru
-    :return: dict
+    :return: Any
     """
 
     hh_url = "https://api.hh.ru/vacancies"
